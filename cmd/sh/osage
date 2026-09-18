@@ -1,0 +1,8 @@
+#!/bin/bash
+
+age=$(($(date +%s) - $(stat -c %W /)))
+
+m=2592000
+d=86400
+y=31104000
+echo "~ $((age / y)) years, $((age % y / m)) months, $((age % m / d)) days, $((age % d / 3600)) hours, $((age % 3600 / 60)) mins, $((age % 60)) secs"
