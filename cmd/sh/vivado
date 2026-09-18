@@ -1,0 +1,7 @@
+#!/bin/sh
+
+set -euo pipefail
+
+export _JAVA_AWT_WM_NONREPARENTING=1
+$DATA/vivado/DestinationDirectory/2025.2/Vivado/bin/vivado &
+disown
