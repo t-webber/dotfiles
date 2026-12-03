@@ -118,7 +118,10 @@ wrap!(stage1 out => {
      }
 });
 
-wrap!(net out => spawn!("nt", "au"; both: out; discard: 1));
+wrap!(net out => {
+    spawn!("nt", "au"; both: out; discard: 1);
+    spawn!("nt", "log"; both: out; discard: 1);
+});
 
 wrap!(tty => {
     fs::read_dir("/dev/").unwrap()

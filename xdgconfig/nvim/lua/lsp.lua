@@ -2,7 +2,11 @@ local plugin_dir = vim.fn.expand(os.getenv('XDG_DATA_HOME') .. '/nvim/lazy')
 
 local lsps = {
 
-        scala = { cmd = { 'metals' }, filetypes = { 'scala' } },
+        scala = {
+                cmd = { 'metals' },
+                filetypes = { 'scala' },
+                root_markers = { '.scalafmt.conf' },
+        },
 
         verilog = { cmd = { 'verible-verilog-ls' }, filetypes = { 'v', 'verilog' } },
 

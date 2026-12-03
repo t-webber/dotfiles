@@ -16,8 +16,7 @@ rs::cli! {}
 fn main() {}
 "#;
 
-const PROG_SH: &str = r#"
-#!/bin/sh
+const PROG_SH: &str = r#"#!/bin/sh
 
 set -euo pipefail
 

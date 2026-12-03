@@ -1,8 +1,8 @@
 use core::fmt::Display;
 use core::sync::atomic::AtomicU8;
 use core::sync::atomic::Ordering::{Acquire, Release};
-use std::fs::read_dir;
-use std::io::{Write as _, stdout};
+use std::fs::{OpenOptions, read_dir};
+use std::io::{self, Write, stdout};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -104,6 +104,43 @@ rs::cli! {
     d  => wg("down")
     du => { wg("down"); wg("up"); }
 
+    log => if spawn!("whoami"; output: 1).trim() == "root" {
+            spawn!("tshark", "-p", "-l", "-i", "any",
+        "-f", "udp dst port 53 or udp dst port 443 or tcp dst port 443 or tcp dst port 80 or tcp dst port 22",
+        "-Y", "(dns.flags.response == 0 && dns.qry.name) || tls.handshake.extensions_server_name || http.request || (tcp.dstport == 22 && tcp.flags.syn == 1 && tcp.flags.ack == 0)",
+        "-T", "fields",
+        "-e", "frame.time",
+        "-e", "dns.qry.name",
+        "-e", "tls.handshake.extensions_server_name",
+        "-e", "http.host",
+        "-e", "http.request.uri",
+        "-e", "ip.dst",
+        "-e", "ipv6.dst",
+        "-e", "tcp.dstport";
+        err: Stdio::null();
+        map => OpenOptions::new().append(true).create(true).open(envg!(SECRET "urls")).unwrap() => |l: &str| -> Option<String> {
+            let mut f = l.split('\t');
+            let (t, dns, sni, host, uri, ip4, ip6, port) = (
+                f.next()?, f.next()?, f.next()?, f.next()?,
+                f.next()?, f.next()?, f.next()?, f.next()?,
+            );
+            if !dns.is_empty() {
+                Some(format!("{t} dns {dns}"))
+            } else if !sni.is_empty() {
+                Some(format!("{t} sni {sni}"))
+            } else if !host.is_empty() {
+                Some(format!("{t} http {host}{uri}"))
+            } else if port == "22" {
+                let ip = if ip4.is_empty() { ip6 } else { ip4 };
+                Some(format!("{t} ssh {ip}"))
+            } else {
+                Some(format!("{t} ukn {l}"))
+            }
+        })
+    } else {
+        panic!("Requires root privileges.")
+    }
+
     ;
     list_vpn: String => {
         let current = PathBuf::from(get_vpn()); // needed for comparing w/ // in path
@@ -148,7 +185,7 @@ rs::cli! {
         dns()
     }
     wpa_raw cmd: &str, args: Vec<String> => spawn!("sudo", "wpa_cli", cmd; vec: args;
-        map: map(|l| if l != "Selected interface 'wlan0'" && l != "OK" { Some(l) } else { None }))
+        map => io::stdout() => map(|l| if l != "Selected interface 'wlan0'" && l != "OK" { Some(l) } else { None }))
     wpa cmd: &str, args: Vec<String> => { wpa_raw(cmd, args); wpa_raw("save_config", vec![]); }
     chkcmd cmd: bool: State => if cmd { State::Up } else { State::Down }
     check => {

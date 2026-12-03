@@ -451,7 +451,7 @@ _ual 's or v' cat lla llag bat eza ll
 _ual 'l, lw, lc, lr or ret' cls clear eh
 _al ret 'l $?'
 
-_al svv "$(_wi eza) -lA --git --git-ignore --time-style=full-iso"
+_al vv "$(_wi eza) -lA --git --git-ignore --time-style=full-iso"
 
 _al sr 'v README.md || v docs/README.md || v README || v docs/README'
 
@@ -931,6 +931,7 @@ _al zip "zip -r"
 _al mw 'GDK_DPI_SCALE=1.5 make open'
 _al dot 'p $DOT'
 _al vitis "$DATA/vivado/DestinationDirectory/2025.2/Vitis/bin/vitis"
+_al fk "l '1 & 3 \" #'"
 
 _print other
 

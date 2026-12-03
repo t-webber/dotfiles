@@ -53,7 +53,7 @@ macro_rules! spawn {
         // in/ou
         $(; stdin: $in:expr)? $(; out: $out:expr)? $(; err: $err:expr)?
         $(; feed: $feed:expr)? $(; both: $both:expr)?
-        $(; map: $map:expr)?
+        $(; map => $fmap:expr => $map:expr)?
         $(; output: $output:literal)?
         // ret
         $(; ignore: $ignore:literal)?
@@ -90,12 +90,13 @@ macro_rules! spawn {
             )?
             $( {
                 use std::io::{BufRead, BufReader, Write};
-                let f = $map;
+                let map = $map;
+                let mut file = $fmap;
                 let reader = BufReader::new(child.stdout.take().unwrap());
                 for line in reader.lines() {
                     let line = line.unwrap();
-                    if let Some(modified) = f(&line) {
-                        println!("{modified}")
+                    if let Some(modified) = map(&line) {
+                        writeln!(file, "{modified}").unwrap()
                     }
                 }
             } )?
