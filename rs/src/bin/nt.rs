@@ -1,7 +1,7 @@
 use core::fmt::Display;
 use core::sync::atomic::AtomicU8;
 use core::sync::atomic::Ordering::{Acquire, Release};
-use std::fs::{OpenOptions, read_dir};
+use std::fs::{OpenOptions, read_dir, read_to_string};
 use std::io::{self, Write, stdout};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -80,7 +80,7 @@ rs::cli! {
 
     en  { id: String = "all" } => wpa("enable_network", vec![id])
     dis { id: String } => wpa("disable_network", vec![id])
-    sel { id: String } => wpa("select_network", vec![id])
+    sel { id: String } => wpa("select_network",  vec![id])
     e   => spawn!(envg!(EDITOR), envg!(SECRET "/wpa.conf"))
     l   => wpa("list_networks", vec![])
     sc  => wpa("scan", vec![])
@@ -99,12 +99,13 @@ rs::cli! {
     gt => spawn!("readlink", "-f", "/etc/localtime")
     eu => link("/usr/share/zoneinfo/Europe/Berlin",    "/etc/localtime")
     na => link("/usr/share/zoneinfo/America/New_York", "/etc/localtime")
-
-    u => wg("up")
+    u  => wg("up")
     d  => wg("down")
     du => { wg("down"); wg("up"); }
 
     log => if spawn!("whoami"; output: 1).trim() == "root" {
+        blocksignals();
+        let ban = read_to_string(envg!(SECRET "ban")).unwrap().lines().map(str::to_owned).collect::<Vec<String>>();
             spawn!("tshark", "-p", "-l", "-i", "any",
         "-f", "udp dst port 53 or udp dst port 443 or tcp dst port 443 or tcp dst port 80 or tcp dst port 22",
         "-Y", "(dns.flags.response == 0 && dns.qry.name) || tls.handshake.extensions_server_name || http.request || (tcp.dstport == 22 && tcp.flags.syn == 1 && tcp.flags.ack == 0)",
@@ -124,18 +125,23 @@ rs::cli! {
                 f.next()?, f.next()?, f.next()?, f.next()?,
                 f.next()?, f.next()?, f.next()?, f.next()?,
             );
-            if !dns.is_empty() {
-                Some(format!("{t} dns {dns}"))
+            let (name, url) = if !dns.is_empty() {
+                ("dns", dns.to_owned())
             } else if !sni.is_empty() {
-                Some(format!("{t} sni {sni}"))
+                ("sni", sni.to_owned())
             } else if !host.is_empty() {
-                Some(format!("{t} http {host}{uri}"))
+                ("http", format!("{host}{uri}"))
             } else if port == "22" {
-                let ip = if ip4.is_empty() { ip6 } else { ip4 };
-                Some(format!("{t} ssh {ip}"))
+                ("ssh", if ip4.is_empty() { ip6 } else { ip4 }.to_owned())
             } else {
-                Some(format!("{t} ukn {l}"))
+                ("ukn", l.to_owned())
+            };
+            if ban.iter().any(|s| url.contains(s)) {
+                err_notif(&format!("Accessed illegal website {url}, shutting down"));
+                Ti::SEC.mul(5).slp();
+                spawn!("sudo", "kill", "-USR1", "1");
             }
+            Some(format!("{t} {name} {url}"))
         })
     } else {
         panic!("Requires root privileges.")

@@ -10,7 +10,7 @@ macro_rules! modu { ($($name:ident)*) => {
 }; }
 
 mod exec;
-modu!(cli paths term);
+modu!(cli paths term csig);
 
 #[macro_export]
 macro_rules! envg {
