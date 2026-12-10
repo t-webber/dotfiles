@@ -106,6 +106,6 @@ pub fn load_env() {
 
 pub fn pkill<const N: usize>(progs: [&str; N]) {
     for p in progs {
-        spawn!("sudo", "pkill", "-9", "-x", p)
+        spawn!("sudo", "pkill", "-9", "-x", p; ignore: 1)
     }
 }

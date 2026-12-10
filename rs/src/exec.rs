@@ -11,6 +11,7 @@ macro_rules! spawn {
 
     (res $retdisp:ident $(; ignore: $ignore:expr)?) => {{
         if let Some((ret, disp)) = $retdisp {
+            #[allow(unused_assignments)]
             let mut ignore = false;
             $( ignore = true; let _ = $ignore;)?
             if !ret.success() && !ignore {

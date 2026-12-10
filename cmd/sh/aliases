@@ -932,6 +932,32 @@ _al mw 'GDK_DPI_SCALE=1.5 make open'
 _al dot 'p $DOT'
 _al vitis "$DATA/vivado/DestinationDirectory/2025.2/Vitis/bin/vitis"
 _al fk "l '1 & 3 \" #'"
+_al hrsync 'l "
+| Flag             | Role                                    |
+| ---------------- | --------------------------------------- |
+| -a               | Archive mode (rec + metadata)           |
+| -v               | Verbose                                 |
+| -n, --dry-run    | Simulate (before --delete)              |
+| -z               | Compress in transit (slow network)      |
+| -h               | Human-readable sizes                    |
+| info=progress2   | Overall progress                        |
+| no-inc-recursive | Precomputes size, good ETA              |
+| partial          | Keep partial files (Needed to resume)   |
+| partial-dir=DIR  | Keep partial copies elsewhere           |
+| append-verify    | Only append, fail if modified in middle |
+| delete           | rm things in dest not in src)           |
+| -u               | Skip files newer in dest                |
+| -c               | Compare by checksum (slow)              |
+| exclude/include  | Filter by pattern                       |
+| exclude-from=f   | Patterns from a file                    |
+| ignore-existing  | Skip files already in dest              |
+| -H               | Preserve hard links (not in -a)         |
+| -A               | Preserve ACLs (not in -a)               |
+| -X               | Preserve xattrs (not in -a)             |
+| numeric-ids      | Dont map UID/GID by name (backups)      |
+| -e ssh -p 2222   | Custom remote shell/options             |
+| bwlimit=KBPS     | Limit bandwidth                         |
+"'
 
 _print other
 

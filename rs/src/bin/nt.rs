@@ -1,68 +1,14 @@
-use core::fmt::Display;
-use core::sync::atomic::AtomicU8;
 use core::sync::atomic::Ordering::{Acquire, Release};
 use std::fs::{File, OpenOptions, read_dir, read_to_string};
-use std::io::{self, Write, stdout};
+use std::io::{self, BufRead, BufReader, Write, stdout};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::process::Command;
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::spawn;
+use std::time::Instant;
 
-macro_rules! checker {
-    ($upd:ident $($name:ident $do:expr;)*) => {
-        $(
-            let $name = State::atom();
-            let this_upd = $upd.clone();
-            let this_val = $name.clone();
-            spawn(move || {
-                loop {
-                    let state = $do;
-                    this_val.store(state as u8, Release);
-                    this_upd.store(true, Release);
-                    Ti::SEC.mul(1).slp();
-                }
-            });
-        )*
-    };
-}
-
-#[derive(Debug)]
-#[repr(u8)]
-enum State {
-    Up,
-    Down,
-    Dormant,
-    None,
-    Ukn,
-}
-
-impl State {
-    const ALL: [State; 5] = [Self::Up, Self::Down, Self::Dormant, Self::None, Self::Ukn];
-
-    fn atom() -> Arc<AtomicU8> {
-        Arc::from(AtomicU8::from(Self::Ukn as u8))
-    }
-}
-
-impl Display for State {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        if matches!(&self, State::Up) {
-            f.write_str("\x1b[32m")?;
-        } else if matches!(&self, State::Ukn) {
-            f.write_str("\x1b[33m")?;
-        } else {
-            f.write_str("\x1b[31m")?;
-        }
-        write!(f, "{self:?}")?;
-        f.write_str("\x1b[0m")
-    }
-}
-
-macro_rules! fmt {
-    ($($name:ident)*) => {
-        $(print!(" {}:{}", stringify!($name), State::ALL[$name.load(Acquire) as usize]);)*
-    };
-}
+static UPDATED: AtomicBool = AtomicBool::new(false);
 
 rs::cli! {
     a   => start()
@@ -71,10 +17,8 @@ rs::cli! {
     oa  => { stop(); start(); }
     oau => { stop(); wg("up"); start(); }
     dns => dns()
-    eth => {
-        spawn!("sudo", "ip", "link", "set", "eth0", "up");
-        spawn!("sudo", "ip", "addr", "add", "192.168.2.1/24", "dev", "eth0");
-    }
+    eth => { spawn!("sudo", "ip", "link", "set", "eth0", "up");
+             spawn!("sudo", "ip", "addr", "add", "192.168.2.1/24", "dev", "eth0"); }
     rs => {stop(); wg("up"); start(); check();}
     chk => check()
 
@@ -102,16 +46,14 @@ rs::cli! {
     u  => wg("up")
     d  => wg("down")
     du => { wg("down"); wg("up"); }
-    poly => {
-        setenv!(LIBGL_ALWAYS_SOFTWARE 1);
-        spawn!(envg!(DATA "bin/openconnect-sso"), "--server", envg!(_POLYETUD);
-            both: File::create(envg!(LOGS "ssh-poly")).unwrap(); discard: 1);
-    }
+    poly => { setenv!(LIBGL_ALWAYS_SOFTWARE 1);
+              spawn!(envg!(DATA "bin/openconnect-sso"), "--server", envg!(_POLYETUD);
+                  both: File::create(envg!(LOGS "ssh-poly")).unwrap(); discard: 1); }
     tp => spawn!("sudo", "openvpn", "--config", envg!(SECRET "tp.ovpn"),
             "--ca", envg!(SECRET "tp.pem"), "--auth-user-pass", envg!(SECRET "tp.creds");
             both: File::create(envg!(LOGS "ssh-tp")).unwrap(); discard: 1)
     polyd => pkill(["openconnect", "openconnect-sso"])
-    tpd => pkill(["openvpn"])
+    tpd   => pkill(["openvpn"])
 
     log => if spawn!("whoami"; output: 1).trim() == "root" {
         SignalSet::blockall();
@@ -131,30 +73,31 @@ rs::cli! {
                 "-e", "ipv6.dst",
                 "-e", "tcp.dstport";
         err: Stdio::null();
-        map => OpenOptions::new().append(true).create(true).open(envg!(SECRET "urls")).unwrap() => |l: &str| -> Option<String> {
-            let mut f = l.split('\t');
-            let (t, dns, sni, host, uri, ip4, ip6, port) = (
-                f.next()?, f.next()?, f.next()?, f.next()?,
-                f.next()?, f.next()?, f.next()?, f.next()?,
-            );
-            let (name, url) = if !dns.is_empty() {
-                ("dns", dns.to_owned())
-            } else if !sni.is_empty() {
-                ("sni", sni.to_owned())
-            } else if !host.is_empty() {
-                ("http", format!("{host}{uri}"))
-            } else if port == "22" {
-                ("ssh", if ip4.is_empty() { ip6 } else { ip4 }.to_owned())
-            } else {
-                ("ukn", l.to_owned())
-            };
-            if ban.iter().any(|s| url.contains(s)) {
-                err_notif(&format!("Accessed illegal website {url}, shutting down"));
-                Ti::SEC.mul(5).slp();
-                spawn!("sudo", "kill", "-USR1", "1");
-            }
-            Some(format!("{t} {name} {url}"))
-        })
+        map => OpenOptions::new().append(true).create(true).open(envg!(SECRET "urls")).unwrap()
+            => |l: &str| -> Option<String> {
+                let mut f = l.split('\t');
+                let (t, dns, sni, host, uri, ip4, ip6, port) = (
+                    f.next()?, f.next()?, f.next()?, f.next()?,
+                    f.next()?, f.next()?, f.next()?, f.next()?,
+                );
+                let (name, url) = if !dns.is_empty() {
+                    ("dns", dns.to_owned())
+                } else if !sni.is_empty() {
+                    ("sni", sni.to_owned())
+                } else if !host.is_empty() {
+                    ("http", format!("{host}{uri}"))
+                } else if port == "22" {
+                    ("ssh", if ip4.is_empty() { ip6 } else { ip4 }.to_owned())
+                } else {
+                    ("ukn", l.to_owned())
+                };
+                if ban.iter().any(|s| url.contains(s)) {
+                    err_notif(&format!("Accessed illegal website {url}, shutting down"));
+                    Ti::SEC.mul(5).slp();
+                    spawn!("sudo", "kill", "-USR1", "1");
+                }
+                Some(format!("{t} {name} {url}"))
+            })
     } else {
         panic!("Requires root privileges.")
     }
@@ -191,10 +134,8 @@ rs::cli! {
         link(name.trim(), &envg!(SECRET "/vpn.conf"));
     }
     wg action: &str => spawn!("sudo", "wg-quick", action, envg!(SECRET "/vpn.conf"); ignore: 1)
-    stop => {
-        pkill(["wpa_supplicant", "udhcpc", "openvpn", "openconnect", "openconnect-sso"]);
-        wg("down");
-    }
+    stop => { pkill(["wpa_supplicant", "udhcpc", "openvpn", "openconnect", "openconnect-sso"]);
+              wg("down"); }
     dns => spawn!("sudo", "udhcpc", "-i", "wlan0", "-f"; discard: 1)
     start => {
         spawn!("sudo", "rfkill", "unblock", "wlan");
@@ -204,33 +145,60 @@ rs::cli! {
     wpa_raw cmd: &str, args: Vec<String> => spawn!("sudo", "wpa_cli", cmd; vec: args;
         map => io::stdout() => map(|l| if l != "Selected interface 'wlan0'" && l != "OK" { Some(l) } else { None }))
     wpa cmd: &str, args: Vec<String> => { wpa_raw(cmd, args); wpa_raw("save_config", vec![]); }
-    chkcmd cmd: bool: State => if cmd { State::Up } else { State::Down }
     check => {
-        let updated = Arc::from(AtomicBool::default());
-        checker!(updated
-            wlan match spawn!("sudo", "ip", "addr"; output: true).lines().find(|l|l.contains(" wlan0: ")) {
-                Some(l) if l.contains(" UP ") =>  State::Up,
-                Some(l) if l.contains(" DOWN ") => State::Down,
-                Some(l) if l.contains(" DORMANT ") => State::Dormant,
-                Some(l) => upanic!("\n\x1b[31mwlan0: invalid state: {l}\n"),
-                None => State::None };
-            ping chkcmd(spawn!("ping", "-c", 1, "1.1.1.1" ; out: Stdio::null(); err: Stdio::null();  ret: 1));
-            dhcp chkcmd(spawn!("getent", "ahosts", "1.1.1.1"; out: Stdio::null(); ret: 1));
-            lock if spawn!("lsattr", "/etc/resolv.conf"; output: 1).contains("i") { State::Up } else { State::Down };
-            dns chkcmd(spawn!("getent", "hosts", "std.rs"; out: Stdio::null(); ret: 1));
-            vpn chkcmd(!spawn!("wg", "show", "interfaces"; output: 1).trim().is_empty());
-        );
-        let mut i = 0;
+        let runs = [
+            ("wlan0", run("ip",     ["-br", "addr", "show", "wlan0"],
+                    |line| line.split_whitespace().nth(1).unwrap().to_owned())),
+            ("vpn",   run("wg",     ["show", "interfaces"], |line| line)),
+            ("lock",  run("lsattr", ["/etc/resolv.conf"],
+                    |line| if line.contains('i') { "locked" } else { "unlocked" }.to_owned())),
+            ("p-ip",  run("ping",   ["1.1.1.1"], |line| line)),
+            ("g-h-i", run("getent", ["hosts", "1.1.1.1"], |line| line)),
+            ("g-a-i", run("getent", ["ahosts", "1.1.1.1"], |line| line)),
+            ("p-url", run("ping",   ["std.rs"], |line| line)),
+            ("g-h-u", run("getent", ["hosts", "std.rs"], |line| line)),
+            ("g-a-u", run("getent", ["ahosts", "std.rs"], |line| line)),
+            ("resol", run("paste",  ["-sd", "|", "/etc/resolv.conf"],
+                    |line| line.trim_prefix("# Generated by resolvconf|").to_owned()))
+        ];
+        let nw = runs.iter().map(|t|t.0.len()).max().unwrap();
+        let mut first = true;
         loop {
-            if updated.swap(false, Acquire) {
-                print!("\x1b[2K\r{i}");
-                fmt!(wlan ping dhcp dns vpn lock);
+            if UPDATED.swap(false, Acquire) {
+                if !first { print!("\x1b[{}F\x1b[J", runs.len()); }
+                for (name, mx) in &runs {
+                    let (str, idx) = &*mx.lock().unwrap_or_else(PoisonError::into_inner);
+                    println!(" \x1b[33m{:2} {name:nw$}\x1b[0m {str}", idx % 100);
+                }
                 stdout().flush().unwrap();
-                i += 1;
+                first = false;
             }
             Ti::SEC.slp();
         }
     }
+}
+
+fn run<F: Fn(String) -> String + Send + Sync + 'static, const N: usize>(
+    prog: &'static str,
+    args: [&'static str; N],
+    f: F,
+) -> Arc<Mutex<(String, u64)>> {
+    let last: Arc<Mutex<(String, u64)>> = Arc::default();
+    let this_last = last.clone();
+    spawn(move || {
+        let start = Instant::now();
+        loop {
+            let mut child = Command::new(prog).args(args).stdout(Stdio::piped()).spawn().unwrap();
+            for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+                UPDATED.store(true, Release);
+                *this_last.lock().unwrap_or_else(PoisonError::into_inner) =
+                    (f(line.unwrap()), Instant::now().duration_since(start).as_secs());
+            }
+            child.wait().unwrap();
+            Ti::SEC.mul(2).slp();
+        }
+    });
+    last
 }
 
 // To get the password for the private key, your can use this program from
