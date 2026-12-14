@@ -1,8 +1,6 @@
 use std::env::set_current_dir;
 use std::fs::create_dir_all;
 
-use rayon::iter::{IntoParallelIterator, ParallelIterator};
-
 macro_rules! repl { ( $($v:expr);* ) => {
     concat!( $( "try: import ", stringify!($v), "\nexcept: 0\n" ,)* "from os import environ as env" )
 }}
@@ -38,8 +36,9 @@ rs::cli! {
     "pip" p { args: Vec<String> } => uv!(pip; vec: args)
     "show" o => uv!(pip show)
     "freeze" z => uv!(pip freeze)
+    "nbconv" nb { file: String } => spawn!("jupyter", "nbconvert", "--to", "script", file)
     // project
-    "init" ii => uv!(init)
+    "init" ii { name: Option<String> } => if let Some(name) = name { uv!(init, "--name", name) } else { uv!(init) }
     "venv" n => uv!(venv)
     "new"  u {name: String} => {
         create_dir_all(&name).unwrap(); set_current_dir(&name).unwrap();
@@ -61,21 +60,35 @@ rs::cli! {
 }
 
 fn add(names: Vec<String>, dev: bool) {
-    let mut remainder = names
-        .into_par_iter()
-        .filter(|name| {
-            let mut v = vec![name.to_owned()];
-            if dev {
-                v.push("--dev".to_owned());
-            }
-            !spawn!("uv","add","--offline","--no-sync"; vec:v; err:Stdio::null(); ret:1)
-        })
-        .collect::<Vec<_>>();
-    if !remainder.is_empty() {
-        if dev {
-            remainder.push("--dev".to_owned());
+    let mut v = vec![];
+    for name in names {
+        if let Some(version) = get_version(&name) {
+            v.push(format!("{name}=={version}"));
+        } else {
+            v.push(name);
         }
-        uv!(add; vec: remainder);
     }
+    if dev {
+        v.push("--dev".into())
+    }
+    uv!(add; vec: v);
     uv!(sync);
+}
+
+fn get_version(pkg: &str) -> Option<String> {
+    let mut versions = spawn!(
+        "find",
+        envg!(XDG_CACHE_HOME "uv"),
+        "-maxdepth",
+        4,
+        "-type",
+        "d",
+        "-name",
+        format!("{pkg}-*.dist-info"); output: 1
+    )
+    .lines()
+    .map(|l| l.trim_suffix(".dist-info").split(&format!("{pkg}-")).nth(1).unwrap().to_owned())
+    .colvec();
+    versions.sort();
+    versions.pop()
 }

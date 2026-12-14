@@ -83,7 +83,8 @@ macro_rules! spawn {
             $(cmd.stdout(P::Stdio::piped()); let _ = &$map;  )?
             $(cmd.stdout(P::Stdio::piped()); let _ = $output;)?
             $(cmd.stdin (P::Stdio::piped()); let _ = &$feed; )?
-            let mut child = cmd.spawn().unwrap();
+            let mut child = cmd.spawn().unwrap_or_else(|e|
+                $crate::upanic!("Failed to run `{prog} {}`:\n\t\x1b[35m{e}\x1b[0m", args.join(" ")));
             $(
                 let mut stdin = child.stdin.take().unwrap();
                 stdin.write_all($feed.as_bytes()).unwrap();

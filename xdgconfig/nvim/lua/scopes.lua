@@ -217,6 +217,24 @@ local function ts_disp_node(node, ft)
                 return make_hg('@function') .. nodext(node:child(0)) .. '°'
         end
 
+        if ft == 'typ' and (node:child(1) and ty == 'section') then
+                local str = nodext(node:child(0))
+                local col
+                if str:match('^====') then
+                        col = 'cyan'
+                elseif str:match('^===') then
+                        col = 'green'
+                elseif str:match('^==') then
+                        col = 'orange'
+                elseif str:match('^=') then
+                        col = 'red'
+                else
+                        col = 'white'
+                end
+                str = str:gsub(':', ''):gsub('^=+ ', ''):gsub('%b()', '')
+                return make_hg(col) .. str
+        end
+
         return ts_disp_var(node, ty, ft) or ts_disp_fn(node, ty, ft) or ''
 end
 
@@ -229,13 +247,15 @@ local function main_one_node(node, ft)
                 end
                 return make_hg('none') .. string.sub(table.concat(names, '|'), 1, 100)
         end
+        if tsvb() == 5 then return node:type() end
 
         if ft == 'rust' then ft = 'rs' end
         if ft == 'python' then ft = 'py' end
 
         local txt = ts_disp_node(node, ft)
-        txt = string.gsub(txt, '([^a-zA-Z0-9])self([^a-zA-Z0-9])', '%1󱐋%2')
-        txt = string.gsub(txt, '([^a-zA-Z0-9])cls([^a-zA-Z0-9])', '%1%2')
+        txt = txt:gsub('([^a-zA-Z0-9])self([^a-zA-Z0-9])', '%1󱐋%2')
+        txt = txt:gsub('([^a-zA-Z0-9])cls([^a-zA-Z0-9])', '%1%2')
+        txt = txt:gsub('%s+', ' '):gsub('^%s+', ''):gsub('%s+$', '')
         return txt
 end
 

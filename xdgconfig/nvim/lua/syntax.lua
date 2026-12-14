@@ -33,16 +33,18 @@ local function apply_pattern_colour(ch2)
         end
 end
 
-local function apply_comment_colours()
+local function apply_comment_colours(py)
         for _, ch in pairs(comment_char) do
-                local ch2 = ch .. ch .. '*'
-                local ch4 = ch .. ch .. ch .. ch .. '*'
-                match('bg-hide-grey', '^\\s*' .. ch4)
-                match('bg-hide-grey', ch4 .. '$')
-                match('bg-hide-grey', 'password=.*$')
-                match('bg-hide-grey', 'psk=.*$')
-                match('bg-hide-grey', 'PSK=.*$')
-                if ch ~= '"' then apply_pattern_colour(ch2) end
+                if not py or ch ~= '"' then
+                        local ch2 = ch .. ch .. '*'
+                        local ch4 = ch .. ch .. ch .. ch .. '*'
+                        match('bg-hide-grey', '^\\s*' .. ch4)
+                        match('bg-hide-grey', ch4 .. '$')
+                        match('bg-hide-grey', 'password=.*$')
+                        match('bg-hide-grey', 'psk=.*$')
+                        match('bg-hide-grey', 'PSK=.*$')
+                        if ch ~= '"' then apply_pattern_colour(ch2) end
+                end
         end
 
         for _, seq in pairs({ '^<<<<<', '^>>>>>', '^=====' }) do
@@ -50,9 +52,9 @@ local function apply_comment_colours()
         end
 end
 
-local function y_all()
+local function y_all(py)
         vim.fn.clearmatches()
-        apply_comment_colours()
+        apply_comment_colours(py)
 end
 
 local function checkbox_letters()
@@ -101,7 +103,8 @@ local events = {
 vim.api.nvim_create_autocmd(events, {
         group = syntax_group,
         callback = function(a)
-                if not vim.list_contains({ 'raw', 'git' }) then y_all() end
+                local py = vim.bo.filetype == 'python'
+                if not vim.list_contains({ 'raw', 'git' }) then y_all(py) end
                 if vim.bo.filetype == 'markdown' then
                         y_todo()
                         match('green', '\\$[^\\$]*\\$')

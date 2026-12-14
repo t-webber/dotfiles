@@ -269,7 +269,7 @@ local spec = {
                 version = '1.*',
                 opts = {
                         invert_colors = 'always',
-                        open_cmd = 'brave --disable-extensions --single-process --app=%s',
+                        open_cmd = 'brave --disable-extensions --single-process --app=%s --log-level=3',
                 },
         },
         {

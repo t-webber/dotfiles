@@ -230,10 +230,13 @@ for letter, vars in pairs({
         a = { { 'laststatus', 2, 0, true, 'statusline' } },
         -- b tabs
         ['0'] = { { 'treesitter', 0, 0 } },
-        ['1'] = { { 'treesitter', 1, 0 } },
-        ['2'] = { { 'treesitter', 2, 1 } },
-        ['3'] = { { 'treesitter', 3, 2 } },
-        ['4'] = { { 'treesitter', 4, 3 } },
+        ['2'] = { { 'treesitter', 1, 0 } },
+        ['4'] = { { 'treesitter', 2, 1 } },
+        ['5'] = { { 'treesitter', 3, 2 } },
+        ['6'] = { { 'treesitter', 4, 3 } },
+        ['7'] = { { 'treesitter', 5, 3 } },
+        ['8'] = { { 'treesitter', 6, 3 } },
+        ['9'] = { { 'treesitter', 7, 3 } },
         d = { { 'filepath', 'dir' } },
         f = { { 'filepath', 'file' } },
         -- h hints

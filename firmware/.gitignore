@@ -1,0 +1,7 @@
+*.cmd*
+*.mod*
+*.json
+*.ko
+Module.symvers
+modules.order
+*.o

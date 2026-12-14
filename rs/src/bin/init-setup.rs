@@ -139,7 +139,7 @@ wrap!(tty => {
 
 wrap!(xinit out => {
     println!("\x1b[0m");
-    spawn!("runuser", "-u", "b", "--", "xinit", rsbin!("init-xinit"), "--", "-logfile", envg!(LOGS "xorg")
+    spawn!("runuser", "-u", "b", "--", "xinit", rsbin!("init-xinit"), "--", "-logfile", envg!(LOGS "xorg"), "-config", &envg!(OCFG "xorg-gpu.conf")
             ; both: out; discard: 1);
 });
 

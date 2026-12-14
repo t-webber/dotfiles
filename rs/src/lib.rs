@@ -5,14 +5,22 @@ use std::thread::sleep;
 
 #[macro_export]
 macro_rules! modu { ($($name:ident)*) => {
-    $( mod $name;
-       #[allow(unused_imports)]
-       pub use $name::*;
-    )*
-}; }
+        $( mod $name;
+           #[allow(unused_imports)]
+           pub use $name::*;
+        )*
+    };
+}
 
 mod exec;
 modu!(cli paths term csig);
+
+#[macro_export]
+macro_rules! sudow {
+    ($content:expr, $file:expr) => {
+        $crate::spawn!("sudo", "sh", "-c", format!("echo {} > {}", $content, $file))
+    };
+}
 
 #[macro_export]
 macro_rules! envg {

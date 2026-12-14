@@ -7,8 +7,30 @@ enum Show {
     Value,
 }
 
+const FANPATH: &str = "/sys/module/custom_fan_speed/parameters/max";
+const TURBOPATH: &str = "/sys/devices/system/cpu/intel_pstate/no_turbo";
+
 rs::cli! {
     => if args().count() == 1 { println!("{}{} {}\x1b[0m", dec().0, dec().1, lvl()); exit(0); };
+
+    "fan load" fl => spawn!("make", "-C", envg!(DOT "firmware"))
+    "fan set"  fs { level: i8 } => setfan(level)
+    "fan get"  fg => print!("{}", getfan())
+    "fan cycl" fy => setfan(getfan().trim().parse::<i8>().map(|x| if x == 4 { -1 } else { x+1}).unwrap_or(-1))
+    "fan auto" fa => setfan(-1)
+
+    "turbo get"   tg => spawn!("cat", TURBOPATH)
+    "turbo start" ta => sudow!(0, TURBOPATH)
+    "turbo stop"  to => sudow!(1, TURBOPATH)
+
+    "power pref" ps { pref: String } => for i in 0..20 {
+        sudow!(pref, format!("/sys/devices/system/cpu/cpu{i}/cpufreq/energy_performance_preference"));
+    }
+    "power get"  pg => for i in 0..20 {
+        spawn!("cat", format!("/sys/devices/system/cpu/cpu{i}/cpufreq/energy_performance_preference"));
+    }
+    "power vals" pv => spawn!("cat", "/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_available_preferences")
+
     notif => notif(Show::Time)
     check => notif(Show::Low)
     activeloop { sec: u64 } => loop {
@@ -25,6 +47,8 @@ rs::cli! {
         Ti::SEC.mul(sec).slp();
     }
     daemon { sec: u64 = 300 } => spawn!("setsid", "-f", args().next().unwrap(), "activeloop", sec)
+
+
     ;
     lvl: u32 => fs::read_to_string("/sys/class/power_supply/BAT1/capacity")
                     .unwrap().trim().parse().unwrap()
@@ -44,4 +68,6 @@ rs::cli! {
         } else if show == Show::Value {
             spawn!("herbe", "em:", format!("{}{}", dec().1, lvl()))
         }
+    setfan level: i8 => sudow!(level, FANPATH)
+    getfan: String => spawn!("cat", FANPATH; output: 1)
 }
